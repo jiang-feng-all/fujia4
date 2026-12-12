@@ -74,7 +74,7 @@ class General {
   final int water;    // 水战
   final int land;     // 陆战
   final int forest;   // 林战
-  final int stamina;  // 体力
+  int stamina;        // 体力（释放计谋消耗，可增减）
   final TroopType troop; // 所带兵种
   int troops;         // 当前兵力（可增减）
   List<Skill> skills; // 掌握的计谋
