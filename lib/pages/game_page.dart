@@ -55,10 +55,12 @@ class _GamePageState extends State<GamePage> {
           _landedCity = tile.cityName;
           _awaitingChoice = true;
           _log += '，这是无主城池，可以占领！';
+          return; // 等待玩家选择，不结束回合
         } else if (result == 'toll') {
           _landedCity = tile.cityName;
           _awaitingChoice = true;
           _log += '，这是 ${_state.cityOwner[tile.cityName]} 的城池，需缴过路费。';
+          return; // 等待玩家选择，不结束回合
         } else if (result == 'own') {
           final tax = _engine.collectTax(_state, tile.cityName!);
           _log += '，收取本城税收 +$tax 两。';
@@ -67,6 +69,8 @@ class _GamePageState extends State<GamePage> {
         } else if (result != null) {
           _log += '，$result';
         }
+        // 无需选择，直接结束玩家回合，进入 AI 回合
+        _endPlayerTurn();
       });
     });
   }
