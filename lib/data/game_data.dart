@@ -4,7 +4,7 @@
 import '../models/game.dart';
 
 /// 三国武将池（属性参考原版：武力/智力/水战/陆战/林战/体力 + 兵种）
-const List<General> kGenerals = [
+final List<General> kGenerals = [
   General(name: '关羽', force: 97, intel: 78, water: 76, land: 82, forest: 78, stamina: 96, troop: TroopType.cavalry),
   General(name: '张飞', force: 96, intel: 35, water: 50, land: 84, forest: 80, stamina: 94, troop: TroopType.infantry),
   General(name: '赵云', force: 95, intel: 84, water: 78, land: 90, forest: 86, stamina: 95, troop: TroopType.cavalry),
