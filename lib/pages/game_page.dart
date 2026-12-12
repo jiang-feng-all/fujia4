@@ -4,6 +4,7 @@ import '../data/game_data.dart';
 import '../models/game.dart';
 import '../services/game_engine.dart';
 import '../theme/app_theme.dart';
+import 'siege_page.dart';
 
 /// 大富翁核心游戏页：环形地图 + 掷骰移动 + 占城 + 过路费 + AI 对战
 class GamePage extends StatefulWidget {
@@ -75,15 +76,37 @@ class _GamePageState extends State<GamePage> {
     });
   }
 
-  /// 玩家选择占城
+  /// 玩家选择占城：进入攻城战
   void _chooseOccupy() {
+    final city = cityByName(_landedCity!)!;
     setState(() {
-      _engine.occupyCity(_state, _landedCity!);
-      _log = '你占领了「$_landedCity」！';
-      _landedCity = null;
       _awaitingChoice = false;
     });
-    _endPlayerTurn();
+    // 进入攻城战页面
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SiegePage(
+          city: city,
+          availableGenerals: _state.currentLord.generals,
+          onResult: (win, general) {
+            if (win) {
+              _engine.occupyCity(_state, city.name);
+              // 扣除攻城兵力消耗（武将兵力已在上次战斗结算中变化，这里保留）
+              setState(() {
+                _log = '你派 ${general.name} 攻占了「${city.name}」！';
+              });
+            } else {
+              setState(() {
+                _log = '${general.name} 攻打「${city.name}」失败，城池仍在。';
+              });
+            }
+            _landedCity = null;
+            _endPlayerTurn();
+          },
+        ),
+      ),
+    );
   }
 
   /// 玩家选择缴过路费
@@ -307,7 +330,7 @@ class _GamePageState extends State<GamePage> {
             if (!isOwn) ...[
               FilledButton.icon(
                 icon: const Icon(Icons.flag),
-                label: const Text('占领城池'),
+                label: const Text('攻打城池'),
                 onPressed: _chooseOccupy,
               ),
               const SizedBox(width: 16),

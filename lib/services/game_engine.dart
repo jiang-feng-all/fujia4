@@ -5,6 +5,7 @@ import 'dart:math';
 
 import '../data/game_data.dart';
 import '../models/game.dart';
+import 'siege_engine.dart';
 
 class GameEngine {
   final Random _rng = Random();
@@ -106,7 +107,7 @@ class GameEngine {
     }
   }
 
-  /// AI 决策：占城则占，缴过路费则缴（简化 AI）
+  /// AI 决策：占城则攻城（自动结算），缴过路费则缴（简化 AI）
   String aiTurn(GameState state) {
     final steps = rollDice();
     final lord = state.currentLord;
@@ -117,8 +118,22 @@ class GameEngine {
     if (tile.type == TileType.city) {
       final owner = state.cityOwner[tile.cityName];
       if (owner == null) {
-        occupyCity(state, tile.cityName!);
-        log += '，占领了 ${tile.cityName}';
+        // AI 攻打无主城：派武力最高的武将自动打一仗
+        final city = cityByName(tile.cityName!)!;
+        final best = lord.generals.reduce(
+          (a, b) => a.force >= b.force ? a : b,
+        );
+        final battle = SiegeBattle(city: city, attacker: best, rng: _rng);
+        while (!battle.isOver) {
+          battle.attack();
+        }
+        battle.commitTroops();
+        if (battle.attackerWon) {
+          occupyCity(state, tile.cityName!);
+          log += '，派 ${best.name} 攻占了 ${tile.cityName}（${battle.log.length} 回合）';
+        } else {
+          log += '，派 ${best.name} 攻打 ${tile.cityName} 失败';
+        }
       } else if (owner != lord.name) {
         final toll = payToll(state, tile.cityName!);
         log += '，向 $owner 缴过路费 $toll 两';
