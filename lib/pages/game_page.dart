@@ -1,0 +1,336 @@
+import 'package:flutter/material.dart';
+
+import '../data/game_data.dart';
+import '../models/game.dart';
+import '../services/game_engine.dart';
+import '../theme/app_theme.dart';
+
+/// 大富翁核心游戏页：环形地图 + 掷骰移动 + 占城 + 过路费 + AI 对战
+class GamePage extends StatefulWidget {
+  const GamePage({super.key});
+
+  @override
+  State<GamePage> createState() => _GamePageState();
+}
+
+class _GamePageState extends State<GamePage> {
+  late GameState _state;
+  final GameEngine _engine = GameEngine();
+  String _log = '游戏开始！点击「掷骰」前进。';
+  bool _diceRolled = false;
+  bool _awaitingChoice = false; // 等待玩家占城/缴过路费选择
+  String? _landedCity;
+  bool _diceAnimating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = GameState(
+      lords: buildInitialLords(),
+      tiles: buildMap(),
+      cityOwner: {},
+      currentLordIndex: 0,
+      day: 1,
+      round: 1,
+    );
+  }
+
+  /// 玩家掷骰
+  void _rollDice() {
+    if (_diceRolled || _awaitingChoice || _state.isOver) return;
+    setState(() => _diceAnimating = true);
+    final steps = _engine.rollDice();
+    final lord = _state.currentLord;
+
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
+      setState(() {
+        _diceAnimating = false;
+        _diceRolled = true;
+        final tile = _engine.moveLord(_state, steps);
+        _log = '你掷出 $steps 点，移动到「${tile.label}」';
+
+        final result = _engine.landOnTile(_state);
+        if (result == 'occupy') {
+          _landedCity = tile.cityName;
+          _awaitingChoice = true;
+          _log += '，这是无主城池，可以占领！';
+        } else if (result == 'toll') {
+          _landedCity = tile.cityName;
+          _awaitingChoice = true;
+          _log += '，这是 ${_state.cityOwner[tile.cityName]} 的城池，需缴过路费。';
+        } else if (result == 'own') {
+          final tax = _engine.collectTax(_state, tile.cityName!);
+          _log += '，收取本城税收 +$tax 两。';
+        } else if (result == 'event') {
+          _log += '，${_engine.randomEvent(_state)}';
+        } else if (result != null) {
+          _log += '，$result';
+        }
+      });
+    });
+  }
+
+  /// 玩家选择占城
+  void _chooseOccupy() {
+    setState(() {
+      _engine.occupyCity(_state, _landedCity!);
+      _log = '你占领了「$_landedCity」！';
+      _landedCity = null;
+      _awaitingChoice = false;
+    });
+    _endPlayerTurn();
+  }
+
+  /// 玩家选择缴过路费
+  void _choosePayToll() {
+    setState(() {
+      final toll = _engine.payToll(_state, _landedCity!);
+      _log = '你缴纳过路费 $toll 两给 ${_state.cityOwner[_landedCity]}。';
+      _landedCity = null;
+      _awaitingChoice = false;
+    });
+    _endPlayerTurn();
+  }
+
+  /// 结束玩家回合，进入 AI 回合
+  void _endPlayerTurn() {
+    _engine.checkWin(_state);
+    if (_state.isOver) {
+      setState(() {});
+      return;
+    }
+    final settle = _engine.nextLord(_state);
+    if (settle.isNotEmpty) _log = '$settle\n$_log';
+    _runAiTurns();
+  }
+
+  /// 依次执行 AI 回合
+  void _runAiTurns() {
+    // 收集 AI 日志
+    final logs = <String>[];
+    while (!_state.isOver && !_state.currentLord.isPlayer) {
+      final log = _engine.aiTurn(_state);
+      logs.add(log);
+      _engine.checkWin(_state);
+      if (_state.isOver) break;
+      final settle = _engine.nextLord(_state);
+      if (settle.isNotEmpty) logs.add(settle);
+    }
+
+    setState(() {
+      if (logs.isNotEmpty) {
+        _log = logs.join('\n');
+      }
+      _diceRolled = false;
+      if (_state.currentLord.isPlayer && !_state.isOver) {
+        _log = '轮到你了，点击「掷骰」。\n' + _log;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_state.isOver ? '游戏结束' : '富甲天下 · 第 ${_state.round} 轮'),
+        centerTitle: true,
+      ),
+      body: Column(
+        children: [
+          // 主公状态栏
+          _lordStatusBar(),
+          const Divider(height: 1),
+          // 地图
+          Expanded(child: _mapView()),
+          // 日志
+          _logPanel(),
+          // 操作区
+          _actionBar(),
+        ],
+      ),
+    );
+  }
+
+  /// 主公状态栏
+  Widget _lordStatusBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      child: Row(
+        children: [
+          for (final lord in _state.lords) ...[
+            Expanded(
+              child: Column(
+                children: [
+                  Text(
+                    lord.name,
+                    style: TextStyle(
+                      fontWeight: lord.isPlayer ? FontWeight.bold : FontWeight.normal,
+                      color: _state.currentLord.name == lord.name
+                          ? AppTheme.cinnabar
+                          : Colors.black87,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text('${lord.money}两', style: const TextStyle(fontSize: 12)),
+                  Text('城${lord.ownedCities.length}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                ],
+              ),
+            ),
+            if (lord != _state.lords.last) const SizedBox(width: 4),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 环形地图视图
+  Widget _mapView() {
+    final tiles = _state.tiles;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        alignment: WrapAlignment.center,
+        children: [
+          for (var i = 0; i < tiles.length; i++) _tileWidget(tiles[i], i),
+        ],
+      ),
+    );
+  }
+
+  /// 单个格子
+  Widget _tileWidget(Tile tile, int index) {
+    final lord = _state.currentLord;
+    final isHere = lord.position == index;
+    final owner = tile.cityName != null ? _state.cityOwner[tile.cityName] : null;
+
+    Color bg;
+    switch (tile.type) {
+      case TileType.start:
+        bg = const Color(0xFFFFF3C4);
+        break;
+      case TileType.city:
+        bg = owner == null ? Colors.white : _ownerColor(owner);
+        break;
+      case TileType.event:
+        bg = const Color(0xFFE8E0F0);
+        break;
+      default:
+        bg = Colors.grey.shade200;
+    }
+
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: isHere ? AppTheme.cinnabar : Colors.black26,
+          width: isHere ? 2.5 : 1,
+        ),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Text(
+            tile.label.length > 2 ? tile.label.substring(0, 2) : tile.label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+            textAlign: TextAlign.center,
+          ),
+          // 显示占据标记
+          if (tile.type == TileType.city && owner != null)
+            Positioned(
+              top: 2,
+              right: 2,
+              child: Text(owner.substring(0, 1),
+                  style: const TextStyle(fontSize: 9, color: Colors.black54)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _ownerColor(String ownerName) {
+    final idx = _state.lords.indexWhere((l) => l.name == ownerName);
+    const colors = [Color(0xFFFFE0E0), Color(0xFFE0E8FF), Color(0xFFE0FFE0)];
+    return colors[idx % colors.length];
+  }
+
+  /// 日志面板
+  Widget _logPanel() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      color: Colors.white,
+      constraints: const BoxConstraints(maxHeight: 120),
+      child: SingleChildScrollView(
+        child: Text(_log, style: const TextStyle(fontSize: 13, height: 1.5)),
+      ),
+    );
+  }
+
+  /// 操作区
+  Widget _actionBar() {
+    if (_state.isOver) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Text('${_state.winner} 统一天下！',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppTheme.cinnabar)),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('返回主页'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_awaitingChoice && _landedCity != null) {
+      final isOwn = _state.cityOwner[_landedCity] == _state.currentLord.name;
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (!isOwn) ...[
+              FilledButton.icon(
+                icon: const Icon(Icons.flag),
+                label: const Text('占领城池'),
+                onPressed: _chooseOccupy,
+              ),
+              const SizedBox(width: 16),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.payments),
+                label: Text('缴过路费 ${cityByName(_landedCity!)!.baseToll}两'),
+                onPressed: _choosePayToll,
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: FilledButton.icon(
+          icon: _diceAnimating
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+              : const Icon(Icons.casino),
+          label: Text(_diceAnimating ? '掷骰中…' : '掷骰'),
+          onPressed: (_diceRolled || _diceAnimating) ? null : _rollDice,
+        ),
+      ),
+    );
+  }
+}
