@@ -52,6 +52,20 @@ class _SiegePageState extends State<SiegePage> {
     });
   }
 
+  /// 释放计谋
+  void _castSkill(Skill skill) {
+    if (_battle == null || _battle!.isOver) return;
+    setState(() {
+      final ok = _battle!.castSkill(skill);
+      if (!ok) {
+        _battle!.log.add('体力不足，无法释放「${skill.name}」');
+      }
+      if (_battle!.isOver) {
+        _battle!.commitTroops();
+      }
+    });
+  }
+
   /// 撤退
   void _retreat() {
     Navigator.pop(context);
@@ -159,6 +173,8 @@ class _SiegePageState extends State<SiegePage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: _hpBar('城墙耐久', b.wallHp, city.wall, const Color(0xFFFFB300)),
         ),
+        // 计谋栏
+        _skillBar(),
         // 战斗日志
         Expanded(
           child: Container(
@@ -202,6 +218,63 @@ class _SiegePageState extends State<SiegePage> {
                 ),
         ),
       ],
+    );
+  }
+
+  /// 计谋栏：展示当前武将的计谋，点击释放
+  Widget _skillBar() {
+    final g = _selectedGeneral!;
+    final b = _battle!;
+    if (g.skills.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('计谋', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 8),
+              Text('体力 ${g.stamina}', style: const TextStyle(color: Colors.amber, fontSize: 12)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final skill in g.skills)
+                InkWell(
+                  onTap: (b.isOver || g.stamina < skill.cost) ? null : () => _castSkill(skill),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: (b.isOver || g.stamina < skill.cost)
+                          ? Colors.white24
+                          : const Color(0xFF7B3F00),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.amber.shade200),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(skill.name,
+                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 2),
+                        Text('耗体 ${skill.cost}',
+                            style: TextStyle(
+                              color: g.stamina < skill.cost ? Colors.redAccent : Colors.white70,
+                              fontSize: 11,
+                            )),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

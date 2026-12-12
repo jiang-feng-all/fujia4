@@ -22,7 +22,51 @@ String troopName(TroopType t) {
   }
 }
 
-/// 武将：有武力/智力/水战/陆战/林战/体力 六维属性 + 兵种
+/// 计谋类型
+enum SkillType { fire, water, rock, volley, rally, heal, ambush }
+
+/// 计谋中文名
+String skillName(SkillType t) {
+  switch (t) {
+    case SkillType.fire: return '火计';
+    case SkillType.water: return '水计';
+    case SkillType.rock: return '落石';
+    case SkillType.volley: return '齐射';
+    case SkillType.rally: return '鼓舞';
+    case SkillType.heal: return '治疗';
+    case SkillType.ambush: return '埋伏';
+  }
+}
+
+/// 计谋说明
+String skillDesc(SkillType t) {
+  switch (t) {
+    case SkillType.fire: return '火攻守军，造成大量伤害';
+    case SkillType.water: return '水淹七军，水城伤害翻倍';
+    case SkillType.rock: return '投石砸城，削减城墙耐久';
+    case SkillType.volley: return '弓弩齐射，杀伤守军';
+    case SkillType.rally: return '鼓舞士气，攻击提升 3 回合';
+    case SkillType.heal: return '救治伤兵，恢复己方兵力';
+    case SkillType.ambush: return '设下埋伏，守军反击减半 2 回合';
+  }
+}
+
+/// 计谋：武将掌握的技能，攻城战中消耗体力释放
+class Skill {
+  final SkillType type;
+  final String name;
+  final String desc;
+  final int cost; // 消耗体力
+
+  const Skill({
+    required this.type,
+    required this.name,
+    required this.desc,
+    required this.cost,
+  });
+}
+
+/// 武将：有武力/智力/水战/陆战/林战/体力 六维属性 + 兵种 + 计谋
 class General {
   final String name;
   final int force;    // 武力
@@ -33,6 +77,7 @@ class General {
   final int stamina;  // 体力
   final TroopType troop; // 所带兵种
   int troops;         // 当前兵力（可增减）
+  List<Skill> skills; // 掌握的计谋
 
   General({
     required this.name,
@@ -44,6 +89,7 @@ class General {
     required this.stamina,
     this.troop = TroopType.infantry,
     this.troops = 1000,
+    this.skills = const [],
   });
 
   /// 综合战斗力（单挑用，武力为主）

@@ -167,6 +167,8 @@ class _GamePageState extends State<GamePage> {
         children: [
           // 主公状态栏
           _lordStatusBar(),
+          // 随身武将栏（仅显示当前主公）
+          _generalBar(),
           const Divider(height: 1),
           // 地图
           Expanded(child: _mapView()),
@@ -208,6 +210,138 @@ class _GamePageState extends State<GamePage> {
             ),
             if (lord != _state.lords.last) const SizedBox(width: 4),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 随身武将栏：显示当前主公携带的武将，点击查看详情
+  Widget _generalBar() {
+    final lord = _state.currentLord;
+    return Container(
+      color: const Color(0xFFF7F1E3),
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+      child: Row(
+        children: [
+          Text('随身武将',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.black54)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final g in lord.generals)
+                    GestureDetector(
+                      onTap: () => _showGeneralDetail(g),
+                      child: Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.cinnabar.withValues(alpha: 0.4)),
+                        ),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 14,
+                              backgroundColor: AppTheme.cinnabar,
+                              child: Text(g.name.substring(0, 1),
+                                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+                            ),
+                            const SizedBox(width: 6),
+                            Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(g.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                                Text('${troopName(g.troop)} ${g.troops}',
+                                    style: const TextStyle(fontSize: 10, color: Colors.black54)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 武将详情弹窗
+  void _showGeneralDetail(General g) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: AppTheme.cinnabar,
+              child: Text(g.name.substring(0, 1), style: const TextStyle(color: Colors.white)),
+            ),
+            const SizedBox(width: 12),
+            Text(g.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _statRow('武力', g.force),
+              _statRow('智力', g.intel),
+              _statRow('水战', g.water),
+              _statRow('陆战', g.land),
+              _statRow('林战', g.forest),
+              _statRow('体力', g.stamina),
+              const Divider(height: 20),
+              Text('兵种：${troopName(g.troop)}', style: const TextStyle(fontSize: 13)),
+              Text('兵力：${g.troops}', style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 8),
+              if (g.skills.isNotEmpty) ...[
+                const Text('计谋：', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                for (final s in g.skills)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('· ${s.name}（${s.desc}，耗体力 ${s.cost}）',
+                        style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                  ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+        ],
+      ),
+    );
+  }
+
+  Widget _statRow(String label, int value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          SizedBox(width: 50, child: Text(label, style: const TextStyle(fontSize: 13, color: Colors.black54))),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: value / 100,
+                minHeight: 8,
+                backgroundColor: Colors.black12,
+                valueColor: const AlwaysStoppedAnimation(AppTheme.cinnabar),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('$value', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
         ],
       ),
     );
